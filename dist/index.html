@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Шесть игровых ситуаций о страховке для поездок за границу.">
+  <meta name="theme-color" content="#f5f7fc">
+  <title>Полис в путь — игра о страховке путешественника</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✈</span> Полис в путь</div>
+      <button class="rules-button" id="rules-button" type="button"><span aria-hidden="true">?</span> Как играть</button>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="hero" aria-labelledby="title">
+      <div class="hero-text">
+        <p class="eyebrow"><span aria-hidden="true">✦</span> Игра о страховке путешественника</p>
+        <h1 id="title">Полис<br> в путь<span>.</span></h1>
+        <p class="intro">Соберите чемодан, подберите страховку и проверьте, как она работает в поездке за границу.</p>
+      </div>
+      <div class="hero-art" aria-hidden="true"></div>
+    </section>
+    <div class="game-grid">
+      <section class="board" aria-labelledby="question-title">
+        <div class="board-heading">
+          <span id="category" class="category">До вылета</span>
+          <span id="count" class="count">Ситуация 1 из 6</span>
+        </div>
+        <h2 id="question-title" tabindex="-1"></h2>
+        <p id="scenario" class="scenario"></p>
+        <form id="game-form">
+          <fieldset id="choices" aria-label="Варианты ответа"></fieldset>
+          <div id="feedback" class="feedback" role="status" hidden></div>
+          <div class="actions">
+            <button type="submit" class="primary" id="action" disabled>Проверить ответ</button>
+            <span class="action-tip" id="action-tip">Выберите один вариант</span>
+          </div>
+        </form>
+        <div id="summary" hidden>
+          <div id="review"></div>
+          <button type="button" class="primary" id="restart">Сыграть снова</button>
+        </div>
+      </section>
+      <aside class="route" aria-labelledby="route-title">
+        <div class="route-heading"><span class="route-mark" aria-hidden="true">✦</span><h2 id="route-title">Ваш маршрут</h2></div>
+        <div class="progress-label"><span>Пройдено</span><strong id="progress-text">0 из 6</strong></div>
+        <div id="progress" class="progress" role="progressbar" aria-label="Пройдено ситуаций" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0"></div>
+        <ol id="route-list"></ol>
+      </aside>
+    </div>
+    <footer><span>Учебная игра · Условия реальных полисов зависят от договора.</span><a href="https://www.gov.uk/guidance/foreign-travel-insurance" target="_blank" rel="noopener noreferrer">Справочный материал</a></footer>
+  </main>
+  <dialog id="rules" aria-labelledby="rules-title">
+    <form method="dialog">
+      <h2 id="rules-title">Как играть</h2>
+      <ol>
+        <li>Пройдите шесть ситуаций, от выбора полиса до обращения за помощью.</li>
+        <li>Выберите один ответ и нажмите «Проверить ответ». За верное решение вы получите один балл.</li>
+        <li>Прочитайте разбор и продолжайте. В конце можно пересмотреть ответы или сыграть снова.</li>
+      </ol>
+      <button class="primary">Понятно</button>
+    </form>
+  </dialog>
+</body>
+</html>
