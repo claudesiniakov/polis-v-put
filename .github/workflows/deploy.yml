@@ -36,3 +36,13 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify published game
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          site="${PAGE_URL%/}"
+          for path in index.html style.css game.js travel.png; do
+            curl --fail --silent --show-error --retry 5 --retry-all-errors \
+              --max-time 15 "${site}/${path}?rev=${GITHUB_SHA}" --output "$RUNNER_TEMP/$path"
+            cmp "dist/$path" "$RUNNER_TEMP/$path"
+          done
