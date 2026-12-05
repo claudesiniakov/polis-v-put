@@ -1,0 +1,10 @@
+[Unit]
+Description=Publish the latest Polis v put release from GitHub
+Wants=network-online.target
+After=network-online.target nginx.service
+
+[Service]
+Type=oneshot
+StateDirectory=polis-v-put-deploy
+ExecStart=/usr/local/libexec/polis-v-put-publish
+TimeoutStartSec=2min
