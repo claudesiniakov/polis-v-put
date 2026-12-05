@@ -26,7 +26,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Check game script
-        run: node --check dist/game.js
+        run: |
+          node --check dist/game.js
+          node --input-type=module --check < dist/city.js
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload game files
@@ -41,7 +43,8 @@ jobs:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           site="${PAGE_URL%/}"
-          for path in index.html style.css game.js travel.png; do
+          for path in index.html style.css game.js city.js travel.png vendor/three.module.js vendor/three.core.js; do
+            mkdir -p "$RUNNER_TEMP/$(dirname "$path")"
             curl --fail --silent --show-error --retry 5 --retry-all-errors \
               --max-time 15 "${site}/${path}?rev=${GITHUB_SHA}" --output "$RUNNER_TEMP/$path"
             cmp "dist/$path" "$RUNNER_TEMP/$path"

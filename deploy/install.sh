@@ -22,7 +22,7 @@ fi
 systemctl reload nginx
 
 site_url=https://72.56.126.248:8095
-for file in index.html style.css game.js travel.png; do
+for file in index.html style.css game.js city.js travel.png vendor/three.module.js vendor/three.core.js; do
     curl --connect-to 72.56.126.248:8095:127.0.0.1:8095 --noproxy '*' --fail --silent --show-error --max-time 10 "$site_url/$file" |
         cmp "/var/www/polis-v-put/current/$file" -
 done
