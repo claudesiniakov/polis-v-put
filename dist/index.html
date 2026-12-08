@@ -3,57 +3,79 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Ночная прогулка от первого лица по улицам Москвы.">
-  <meta name="theme-color" content="#090e18">
-  <title>Москва после дождя</title>
+  <meta name="description" content="Бросайте снежки и держитесь как можно дольше в зимней игре от первого лица.">
+  <meta name="theme-color" content="#142e29">
+  <title>Приручи козла</title>
   <link rel="stylesheet" href="style.css">
   <script src="game.js" defer></script>
 </head>
 <body>
   <main id="experience">
-    <div id="world" aria-label="Трёхмерная Москва"></div>
-    <div class="film" aria-hidden="true"></div>
+    <div id="world" aria-label="Зимняя ферма, вид от первого лица"></div>
+    <div id="damage" aria-hidden="true"></div>
     <section id="intro" class="intro" aria-labelledby="title">
       <div class="title-card">
-        <p class="eyebrow"><span aria-hidden="true"></span> Прогулка от первого лица</p>
-        <h1 id="title">Москва<br>после дождя</h1>
-        <p class="intro-copy">Тёплый свет витрин, мокрая брусчатка и поздний вечер в центре города.</p>
-        <button id="start" class="primary" type="button">Выйти на улицу</button>
-        <p id="load-status" class="load-status" role="status"></p>
-        <p class="intro-controls desktop-only"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> движение <span></span> мышь — обзор</p>
-        <p class="intro-controls mobile-only">Слева движение, справа обзор</p>
+        <p class="eyebrow">Зимняя игра от первого лица</p>
+        <h1 id="title">Приручи<br>козла<span>!</span></h1>
+        <p class="intro-copy">Ты идёшь вперёд, а козлы и козлята выходят поиграть. Бросай снежки и продержись как можно дольше.</p>
+        <button id="start" class="primary" type="button">Начать игру</button>
+        <p id="load-status" role="status"></p>
+        <div class="intro-info">
+          <span><b>3</b> жизни</span><span><b>4</b> снежка</span><span>Автоход</span>
+        </div>
       </div>
-      <p class="title-location">Москва <span>·</span> 23:17</p>
     </section>
-    <div id="hud" class="hud" hidden>
-      <div class="hud-top">
-        <div class="location" aria-live="polite">
-          <span>Москва</span>
-          <strong id="place">Тверская улица</strong>
+    <div id="hud" hidden>
+      <header class="hud-top">
+        <div class="panel health-panel">
+          <span>Жизни</span>
+          <strong id="health" aria-label="3 жизни">♥ ♥ ♥</strong>
+        </div>
+        <div class="panel time-panel">
+          <strong id="timer">0:00</strong>
+          <span id="wave">Волна 1</span>
         </div>
         <div class="hud-actions">
-          <button id="sound" class="hud-button" type="button" aria-label="Включить звук" aria-pressed="false">Звук выкл.</button>
-          <button id="pause" class="hud-button" type="button" aria-label="Пауза">Ⅱ</button>
+          <button id="sound" class="hud-button" type="button" aria-pressed="true" aria-label="Выключить звук">Звук вкл.</button>
+          <button id="pause" class="hud-button pause" type="button" aria-label="Пауза">Ⅱ</button>
         </div>
-      </div>
-      <span class="reticle" aria-hidden="true"></span>
-      <div class="hud-bottom">
-        <button id="guide" class="hud-button guide" type="button" aria-keyshortcuts="G">Места <span id="visited-count">1 / 3</span></button>
-        <p id="hint" class="hint desktop-only"><kbd>WASD</kbd> идти <span>·</span> <kbd>Shift</kbd> быстрее <span>·</span> <kbd>Esc</kbd> пауза</p>
-      </div>
+      </header>
+      <div class="reticle" aria-hidden="true"></div>
+      <p id="cue" class="cue" role="status" hidden></p>
+      <footer class="hud-bottom">
+        <div class="panel ammo-panel">
+          <span id="ammo-title">Снежки</span>
+          <strong id="ammo" aria-label="4 снежка из 4">● ● ● ●</strong>
+          <div class="reload-track" id="reload-track" hidden><div id="reload-fill"></div></div>
+        </div>
+        <p class="hint desktop-only"><kbd>A</kbd><kbd>D</kbd> шаг вбок <span>·</span> клик / <kbd>Пробел</kbd> бросок <span>·</span> <kbd>R</kbd> лепить</p>
+        <div id="touch-controls" class="mobile-only">
+          <div class="steps">
+            <button type="button" id="left" class="hud-button" aria-label="Шаг влево">‹</button>
+            <button type="button" id="right" class="hud-button" aria-label="Шаг вправо">›</button>
+          </div>
+          <div class="touch-actions">
+            <button type="button" id="reload-touch" class="hud-button">Лепить</button>
+            <button type="button" id="throw-touch" class="primary">Бросить</button>
+          </div>
+        </div>
+      </footer>
     </div>
-    <div id="joystick" class="joystick mobile-only" aria-hidden="true" hidden><span id="stick"></span></div>
 
     <dialog id="menu" aria-labelledby="menu-title">
       <div class="menu-content">
-        <p class="eyebrow"><span aria-hidden="true"></span> Москва после дождя</p>
+        <p class="eyebrow">Приручи козла</p>
         <h2 id="menu-title">Пауза</h2>
-        <div id="menu-body"></div>
+        <p id="menu-copy"></p>
+        <div id="results" class="results" hidden>
+          <div><span>Время</span><strong id="final-time"></strong></div>
+          <div><span>Рекорд</span><strong id="best-time"></strong></div>
+          <div><span>Приручено</span><strong id="tamed"></strong></div>
+        </div>
         <div class="menu-actions">
-          <button id="resume" class="primary" type="button">Продолжить прогулку</button>
-          <button id="menu-guide" class="secondary" type="button">Места</button>
-          <button id="menu-sound" class="secondary" type="button" aria-pressed="false">Звук выкл.</button>
-          <button id="restart" class="secondary" type="button">Вернуться на Тверскую</button>
+          <button id="resume" class="primary" type="button">Продолжить</button>
+          <button id="restart" class="hud-button" type="button">Начать заново</button>
+          <button id="menu-sound" class="hud-button" type="button" aria-pressed="true">Звук вкл.</button>
         </div>
       </div>
     </dialog>

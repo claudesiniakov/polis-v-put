@@ -5,295 +5,369 @@ const world = get("world");
 const menu = get("menu");
 const mobile = matchMedia("(pointer: coarse)").matches;
 const keys = new Set();
-const walkKeys = new Set([
-  "KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"
-]);
-const visited = new Set(["tverskaya"]);
-const input = { right: 0, forward: 0, turn: 0, fast: false };
-let landscape;
-let places;
-let placeId = "tverskaya";
-let running = false;
+const controlKeys = new Set(["KeyA", "KeyD", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
+const modules = Promise.all([import("./farm.js"), import("./round.js")]);
+modules.catch(() => {});
+let rules;
+let scene;
+let round;
+let audio;
+let muted = false;
+let active = false;
 let lockHeld = false;
-let lookPointer = null;
-let stickPointer = null;
-let stickX = 0;
-let stickY = 0;
+let drag = null;
+let strafe = 0;
 let lastFrame = 0;
 let frameId = 0;
-let soundscape;
-let soundEnabled = false;
+let cueUntil = 0;
+let hitUntil = 0;
+let best = 0;
+const storageKey = "goat-snow-best";
+try { best = Math.max(0, Number(localStorage.getItem(storageKey)) || 0); } catch { /* local storage can be disabled */ }
 
-function makeSoundscape() {
+function makeAudio() {
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) return null;
   const context = new Audio();
   const master = context.createGain();
-  master.gain.value = .55;
+  master.gain.value = .62;
   master.connect(context.destination);
+  const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
 
-  function noise(seconds) {
-    const buffer = context.createBuffer(1, context.sampleRate * seconds, context.sampleRate);
-    const samples = buffer.getChannelData(0);
-    for (let i = 0; i < samples.length; i += 1) samples[i] = Math.random() * 2 - 1;
-    return buffer;
+  function crunch(at, volume, length, tone) {
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    const texture = context.createBiquadFilter();
+    texture.type = "bandpass";
+    texture.frequency.value = tone;
+    texture.Q.value = .85;
+    const envelope = context.createGain();
+    envelope.gain.setValueAtTime(.001, at);
+    envelope.gain.linearRampToValueAtTime(volume, at + .028);
+    envelope.gain.exponentialRampToValueAtTime(.001, at + length);
+    source.connect(texture).connect(envelope).connect(master);
+    source.start(at, Math.random());
+    source.stop(at + length);
   }
 
-  const ambience = context.createBufferSource();
-  const rainShape = context.createBiquadFilter();
-  rainShape.type = "lowpass";
-  rainShape.frequency.value = 1010;
-  const rainVolume = context.createGain();
-  rainVolume.gain.value = .26;
-  ambience.buffer = noise(3);
-  ambience.loop = true;
-  ambience.connect(rainShape).connect(rainVolume).connect(master);
-  ambience.start();
+  function bleat(at, kid) {
+    const voice = context.createOscillator();
+    voice.type = "sawtooth";
+    const note = (kid ? 299 : 205) * (.93 + Math.random() * .14);
+    voice.frequency.setValueAtTime(note * 1.12, at);
+    voice.frequency.linearRampToValueAtTime(note, at + .12);
+    voice.frequency.linearRampToValueAtTime(note * .79, at + .59);
+    const vibrato = context.createOscillator();
+    vibrato.frequency.value = 9.5;
+    const pitchDepth = context.createGain();
+    pitchDepth.gain.value = kid ? 21 : 16;
+    vibrato.connect(pitchDepth).connect(voice.frequency);
+    const vowels = context.createBiquadFilter();
+    vowels.type = "bandpass";
+    vowels.frequency.setValueAtTime(1160, at);
+    vowels.frequency.linearRampToValueAtTime(1680, at + .27);
+    vowels.frequency.linearRampToValueAtTime(1090, at + .58);
+    vowels.Q.value = 1.5;
+    const envelope = context.createGain();
+    envelope.gain.setValueAtTime(.002, at);
+    for (let i = 0; i < 6; i += 1) {
+      envelope.gain.linearRampToValueAtTime(.17 - i * .016, at + .034 + i * .087);
+      envelope.gain.linearRampToValueAtTime(.039, at + .077 + i * .087);
+    }
+    envelope.gain.exponentialRampToValueAtTime(.001, at + .64);
+    voice.connect(vowels).connect(envelope).connect(master);
+    voice.start(at);
+    vibrato.start(at);
+    voice.stop(at + .65);
+    vibrato.stop(at + .65);
+  }
 
-  const stepNoise = noise(.2);
   return {
-    active(on) {
-      const transition = on ? context.resume() : context.suspend();
-      transition.catch(() => {});
-    },
-    step() {
+    active(on) { (on ? context.resume() : context.suspend()).catch(() => {}); },
+    play(event) {
       if (context.state !== "running") return;
       const at = context.currentTime;
-      const hit = context.createBufferSource();
-      hit.buffer = stepNoise;
-      hit.playbackRate.value = .87 + Math.random() * .28;
-      const filter = context.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.value = 380 + Math.random() * 230;
-      const gain = context.createGain();
-      gain.gain.setValueAtTime(.001, at);
-      gain.gain.linearRampToValueAtTime(.43, at + .014);
-      gain.gain.exponentialRampToValueAtTime(.002, at + .16);
-      hit.connect(filter).connect(gain).connect(master);
-      hit.start(at);
-      hit.stop(at + .17);
+      if (event.type === "reload") {
+        for (let i = 0; i < 6; i += 1) crunch(at + i * .173, .35 - i * .028, .14, i % 2 ? 1320 : 920);
+      } else if (event.type === "hit") {
+        crunch(at, .32, .13, 930);
+        bleat(at + .055, event.kind === "kid");
+      } else if (event.type === "throw") {
+        crunch(at, .22, .17, 520);
+      } else if (event.type === "damage") {
+        crunch(at, .45, .22, 380);
+      } else if (event.type === "loaded") {
+        crunch(at, .18, .16, 1050);
+      }
     }
   };
 }
 
-function reportPlace(id) {
-  if (placeId !== id) {
-    placeId = id;
-    get("place").textContent = places.find(place => place.id === id).name;
+function timeLabel(seconds) {
+  const whole = Math.floor(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+function setLabel(node, value) {
+  if (node.textContent !== value) node.textContent = value;
+}
+
+function hud(state) {
+  setLabel(get("timer"), timeLabel(state.time));
+  setLabel(get("wave"), `Волна ${state.wave}`);
+  const hearts = [..."♥".repeat(state.health), ..."♡".repeat(rules.LIVES - state.health)].join(" ");
+  setLabel(get("health"), hearts);
+  get("health").setAttribute("aria-label", `Жизни: ${state.health} из ${rules.LIVES}`);
+  const snowballs = [..."●".repeat(state.ammo), ..."○".repeat(rules.MAGAZINE - state.ammo)].join(" ");
+  setLabel(get("ammo"), snowballs);
+  get("ammo").setAttribute("aria-label", `Снежки: ${state.ammo} из ${rules.MAGAZINE}`);
+  setLabel(get("ammo-title"), state.reload ? "Лепим…" : "Снежки");
+  get("reload-track").hidden = !state.reload;
+  get("reload-fill").style.transform = `scaleX(${1 - state.reload / rules.RELOAD_TIME})`;
+  get("reload-touch").disabled = !!state.reload;
+  get("throw-touch").disabled = !!state.reload;
+  get("cue").hidden = state.time >= cueUntil;
+  document.querySelector(".reticle").classList.toggle("hit", state.time < hitUntil);
+}
+
+function cue(text, duration = 1.1) {
+  if (!round) return;
+  setLabel(get("cue"), text);
+  get("cue").hidden = false;
+  cueUntil = round.state.time + duration;
+}
+
+function feedback(event) {
+  if (!muted) audio?.play(event);
+  if (event.type === "throw") scene.throwPose();
+  if (event.type === "hit" || event.type === "snow") scene.puff(event);
+  if (event.type === "hit") {
+    hitUntil = round.state.time + .23;
+    cue(event.health ? `Бе-е-е! Осталось попаданий: ${event.health}` : "Бе-е-е! Приручён");
+  } else if (event.type === "reload") {
+    cue("Лепим снежки…", rules.RELOAD_TIME);
+  } else if (event.type === "empty") {
+    cue(mobile ? "Лепи снежки" : "Снежки закончились · R — лепить");
+  } else if (event.type === "wave") {
+    cue(`Волна ${event.wave} · козлы идут чаще`, 1.8);
+  } else if (event.type === "damage") {
+    const flash = get("damage");
+    flash.classList.remove("hit");
+    flash.getBoundingClientRect();
+    flash.classList.add("hit");
+    cue("Козёл догнал тебя!");
   }
-  visited.add(id);
-  get("visited-count").textContent = `${visited.size} / ${places.length}`;
 }
 
 function frame(now) {
-  if (!running) return;
-  const dt = lastFrame ? Math.min((now - lastFrame) / 1000, .08) : 0;
+  if (!active) return;
+  const dt = lastFrame ? Math.min((now - lastFrame) / 1000, .085) : 0;
   lastFrame = now;
-  input.forward = Number(keys.has("KeyW") || keys.has("ArrowUp")) - Number(keys.has("KeyS") || keys.has("ArrowDown")) - stickY;
-  input.right = Number(keys.has("KeyD")) - Number(keys.has("KeyA")) + stickX;
-  input.turn = Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"));
-  input.fast = keys.has("ShiftLeft") || keys.has("ShiftRight");
-  const state = landscape.update(dt, input);
-  if (state.step && soundEnabled) soundscape?.step();
-  if (state.place !== placeId) reportPlace(state.place);
-  landscape.draw();
+  const side = Number(keys.has("KeyD")) - Number(keys.has("KeyA")) + strafe;
+  const turn = Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"));
+  const tilt = Number(keys.has("ArrowDown")) - Number(keys.has("ArrowUp"));
+  scene.look(turn * dt * 1.45, tilt * dt * 1.25);
+  round.advance(dt, side);
+  for (const event of round.takeEvents()) feedback(event);
+  scene.update(round.state, dt);
+  hud(round.state);
+  scene.draw();
+  if (!round.state.health) {
+    finish();
+    return;
+  }
   frameId = requestAnimationFrame(frame);
+}
+
+function shoot() {
+  if (!active) return;
+  const { origin, direction } = scene.aim();
+  round.shoot(origin, direction);
 }
 
 function requestLock() {
-  if (mobile || !landscape.canvas.requestPointerLock) return;
-  const result = landscape.canvas.requestPointerLock();
-  result?.catch(() => {
-    get("hint").textContent = "WASD — идти · удерживайте мышь для обзора";
-  });
+  if (!mobile && scene.canvas.requestPointerLock) {
+    scene.canvas.requestPointerLock()?.catch(() => {});
+  }
 }
 
-function updateStick(x, y) {
-  const size = get("joystick").clientWidth;
-  const { left, top } = get("joystick").getBoundingClientRect();
-  const radius = size * .29;
-  const dx = (x - left - size / 2) / radius;
-  const dy = (y - top - size / 2) / radius;
-  const length = Math.max(1, Math.hypot(dx, dy));
-  stickX = dx / length;
-  stickY = dy / length;
-  get("stick").style.transform = `translate(${stickX * radius}px, ${stickY * radius}px)`;
-}
-
-function clearMotion() {
-  keys.clear();
-  lookPointer = null;
-  stickPointer = null;
-  stickX = 0;
-  stickY = 0;
-  get("stick").style.transform = "";
-}
-
-function beginWalking() {
+function resume() {
   if (menu.open) menu.close();
-  landscape.canvas.focus({ preventScroll: true });
-  running = true;
-  requestLock();
-  soundscape?.active(soundEnabled);
+  scene.canvas.focus({ preventScroll: true });
+  active = true;
   lastFrame = 0;
+  audio?.active(!muted);
+  requestLock();
   frameId = requestAnimationFrame(frame);
 }
 
-function showMenu(guide = false) {
-  if (!running && !menu.open) return;
-  if (running) {
-    running = false;
-    cancelAnimationFrame(frameId);
-    clearMotion();
-    if (document.pointerLockElement === landscape.canvas) document.exitPointerLock();
-    soundscape?.active(false);
-  }
-  get("menu-title").textContent = guide ? "Места для прогулки" : "Пауза";
-  get("menu-guide").hidden = guide;
-  const content = get("menu-body");
-  if (guide) {
-    const list = document.createElement("ul");
-    for (const place of places) {
-      const item = document.createElement("li");
-      const name = document.createElement("strong");
-      const hint = document.createElement("small");
-      name.textContent = place.name;
-      hint.textContent = visited.has(place.id) ? "Вы уже были здесь." : place.direction;
-      item.append(name, hint);
-      list.append(item);
-    }
-    content.replaceChildren(list);
-  } else {
-    const tip = document.createElement("p");
-    tip.textContent = mobile
-      ? "Двигайтесь джойстиком в левом углу. Проведите пальцем по улице, чтобы осмотреться."
-      : "Двигайтесь клавишами WASD. Удерживайте Shift, чтобы идти быстрее. Стрелками влево и вправо тоже можно поворачивать.";
-    content.replaceChildren(tip);
-  }
-  if (!menu.open) menu.showModal();
+function stop() {
+  active = false;
+  cancelAnimationFrame(frameId);
+  keys.clear();
+  strafe = 0;
+  drag = null;
+  if (document.pointerLockElement === scene.canvas) document.exitPointerLock();
+}
+
+function pause() {
+  if (!active) return;
+  stop();
+  audio?.active(false);
+  setLabel(get("menu-title"), "Пауза");
+  setLabel(get("menu-copy"), mobile
+    ? "Проводи пальцем по экрану, чтобы прицелиться. Кнопки внизу — шаг вбок, бросок и лепка."
+    : "Мышь или стрелки — обзор. A и D — шаг вбок. Клик или пробел — бросок. R — лепить новые снежки.");
+  get("results").hidden = true;
+  get("resume").hidden = false;
+  setLabel(get("restart"), "Начать заново");
+  menu.showModal();
   get("resume").focus();
 }
 
-const cityModule = import("./city.js");
-cityModule.catch(() => {});
+function finish() {
+  stop();
+  const { time, tamed } = round.state;
+  best = Math.max(time, best);
+  try { localStorage.setItem(storageKey, String(best)); } catch { /* time still persists for this page */ }
+  setLabel(get("final-time"), timeLabel(time));
+  setLabel(get("best-time"), timeLabel(best));
+  setLabel(get("tamed"), String(tamed));
+  setLabel(get("menu-title"), "Козлы догнали!");
+  setLabel(get("menu-copy"), "Попробуй продержаться дольше. Бегущий козёл на миг остановится после каждого попадания.");
+  get("results").hidden = false;
+  get("resume").hidden = true;
+  setLabel(get("restart"), "Ещё раз");
+  menu.showModal();
+  get("restart").focus();
+}
+
+function startRound() {
+  round = rules.createRound();
+  cueUntil = 0;
+  hitUntil = 0;
+  scene.reset(round.state);
+  hud(round.state);
+  scene.draw();
+  resume();
+}
 
 get("start").addEventListener("click", async () => {
-  const status = get("load-status");
   const start = get("start");
+  const status = get("load-status");
   start.disabled = true;
-  status.textContent = "Загружаем улицу…";
+  setLabel(status, "Готовим снежный маршрут…");
   try {
-    const city = await cityModule;
-    places = city.places;
-    landscape = city.createCity(world, mobile);
-    landscape.draw();
+    try { audio ??= makeAudio(); } catch { audio = null; }
+    audio?.active(!muted);
+    const [farm, roundRules] = await modules;
+    rules = roundRules;
+    scene = farm.createFarm(world, mobile);
     get("intro").hidden = true;
     get("hud").hidden = false;
-    get("joystick").hidden = !mobile;
-    beginWalking();
+    startRound();
   } catch (error) {
     console.error(error);
-    status.textContent = "Не удалось запустить 3D-город. Включите WebGL в браузере или попробуйте другой браузер.";
+    get("intro").hidden = false;
+    get("hud").hidden = true;
+    setLabel(status, "Не удалось запустить 3D. Проверьте поддержку WebGL в браузере.");
     start.disabled = false;
   }
 });
-
-get("pause").addEventListener("click", () => showMenu());
-get("guide").addEventListener("click", () => showMenu(true));
-get("menu-guide").addEventListener("click", () => showMenu(true));
-get("resume").addEventListener("click", beginWalking);
-get("restart").addEventListener("click", () => {
-  landscape.reset();
-  visited.clear();
-  reportPlace("tverskaya");
-  beginWalking();
-});
+get("pause").addEventListener("click", pause);
+get("resume").addEventListener("click", resume);
+get("restart").addEventListener("click", startRound);
+get("throw-touch").addEventListener("click", shoot);
+get("reload-touch").addEventListener("click", () => { if (active) round.reload(); });
 menu.addEventListener("cancel", event => {
   event.preventDefault();
-  beginWalking();
+  if (round.state.health) resume();
 });
 
-function toggleSound() {
-  soundscape ??= makeSoundscape();
-  if (!soundscape) {
-    get("sound").textContent = get("menu-sound").textContent = "Звук недоступен";
-    return;
-  }
-  soundEnabled = !soundEnabled;
+function changeSound() {
+  muted = !muted;
   for (const id of ["sound", "menu-sound"]) {
-    const button = get(id);
-    button.textContent = soundEnabled ? "Звук вкл." : "Звук выкл.";
-    button.setAttribute("aria-label", soundEnabled ? "Выключить звук" : "Включить звук");
-    button.setAttribute("aria-pressed", soundEnabled);
+    const node = get(id);
+    setLabel(node, muted ? "Звук выкл." : "Звук вкл.");
+    node.setAttribute("aria-label", muted ? "Включить звук" : "Выключить звук");
+    node.setAttribute("aria-pressed", String(!muted));
   }
-  soundscape.active(soundEnabled && running);
+  audio?.active(!muted && active);
 }
-get("sound").addEventListener("click", toggleSound);
-get("menu-sound").addEventListener("click", toggleSound);
+get("sound").addEventListener("click", changeSound);
+get("menu-sound").addEventListener("click", changeSound);
 
 document.addEventListener("keydown", event => {
-  if (!running || event.altKey || event.ctrlKey || event.metaKey) return;
-  if (event.code === "Escape" || event.code === "KeyG") {
+  if (!active || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (controlKeys.has(event.code)) {
     event.preventDefault();
-    showMenu(event.code === "KeyG");
-    return;
+    keys.add(event.code);
+  } else if (event.code === "Escape") {
+    event.preventDefault();
+    pause();
+  } else if (event.code === "Space" && !event.target.closest?.("button")) {
+    event.preventDefault();
+    if (!event.repeat) shoot();
+  } else if (event.code === "KeyR" && !event.repeat) {
+    round.reload();
   }
-  if (!walkKeys.has(event.code)) return;
-  event.preventDefault();
-  keys.add(event.code);
 });
 document.addEventListener("keyup", event => keys.delete(event.code));
 document.addEventListener("pointerlockchange", () => {
-  const locked = Boolean(landscape && document.pointerLockElement === landscape.canvas);
-  if (lockHeld && !locked && running) showMenu();
+  const locked = Boolean(scene && document.pointerLockElement === scene.canvas);
+  if (lockHeld && !locked && active) pause();
   lockHeld = locked;
 });
-document.addEventListener("pointerlockerror", () => {
-  if (running) get("hint").textContent = "WASD — идти · удерживайте мышь для обзора";
-});
 document.addEventListener("mousemove", event => {
-  if (running && lockHeld) landscape.look(event.movementX * .00215, event.movementY * .00215);
+  if (active && lockHeld) scene.look(event.movementX * .00225, event.movementY * .00225);
 });
-window.addEventListener("blur", clearMotion);
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+window.addEventListener("blur", () => {
+  keys.clear();
+  strafe = 0;
+});
 window.addEventListener("resize", () => {
-  if (!landscape) return;
-  landscape.resize();
-  if (!running) landscape.draw();
-});
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden && running) showMenu();
+  if (!scene) return;
+  scene.resize();
+  if (!active) scene.draw();
 });
 
 world.addEventListener("pointerdown", event => {
-  if (!running || lockHeld || lookPointer || event.button !== 0) return;
+  if (!active || event.button !== 0 || drag) return;
+  if (lockHeld) {
+    shoot();
+    return;
+  }
   world.setPointerCapture(event.pointerId);
-  lookPointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, movement: 0 };
 });
 world.addEventListener("pointermove", event => {
-  if (!running || lockHeld || lookPointer?.id !== event.pointerId) return;
-  const sensitivity = event.pointerType === "touch" ? .0047 : .0027;
-  landscape.look((event.clientX - lookPointer.x) * sensitivity, (event.clientY - lookPointer.y) * sensitivity);
-  lookPointer.x = event.clientX;
-  lookPointer.y = event.clientY;
+  if (!active || lockHeld || drag?.id !== event.pointerId) return;
+  const dx = event.clientX - drag.x;
+  const dy = event.clientY - drag.y;
+  const sensitivity = event.pointerType === "touch" ? .0044 : .0028;
+  drag.movement += Math.abs(dx) + Math.abs(dy);
+  if (drag.movement > 6) scene.look(dx * sensitivity, dy * sensitivity);
+  drag.x = event.clientX;
+  drag.y = event.clientY;
 });
-world.addEventListener("lostpointercapture", event => {
-  if (lookPointer?.id === event.pointerId) lookPointer = null;
+world.addEventListener("pointerup", event => {
+  if (!active || drag?.id !== event.pointerId) return;
+  if (event.pointerType !== "touch" && drag.movement <= 6) shoot();
+  drag = null;
 });
+world.addEventListener("lostpointercapture", event => { if (drag?.id === event.pointerId) drag = null; });
 
-const joystick = get("joystick");
-joystick.addEventListener("pointerdown", event => {
-  if (!running || stickPointer !== null) return;
-  stickPointer = event.pointerId;
-  joystick.setPointerCapture(stickPointer);
-  updateStick(event.clientX, event.clientY);
-});
-joystick.addEventListener("pointermove", event => {
-  if (stickPointer === event.pointerId) updateStick(event.clientX, event.clientY);
-});
-joystick.addEventListener("lostpointercapture", event => {
-  if (stickPointer !== event.pointerId) return;
-  stickPointer = null;
-  stickX = 0;
-  stickY = 0;
-  get("stick").style.transform = "";
-});
+for (const [id, direction] of [["left", -1], ["right", 1]]) {
+  const button = get(id);
+  button.addEventListener("pointerdown", event => {
+    if (!active) return;
+    button.setPointerCapture(event.pointerId);
+    strafe = direction;
+  });
+  button.addEventListener("lostpointercapture", () => {
+    if (strafe === direction) strafe = 0;
+  });
+}
