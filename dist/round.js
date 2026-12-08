@@ -1,6 +1,4 @@
-export const MAGAZINE = 4;
 export const LIVES = 3;
-export const RELOAD_TIME = 1.25;
 
 const WAVE_TIME = 22;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -17,8 +15,8 @@ export function createRound(random = Math.random) {
   let cooldown = 0;
   let grace = 0;
   const state = {
-    x: 0, z: 0, time: 0, wave: 1, health: LIVES, ammo: MAGAZINE,
-    tamed: 0, reload: 0, goats: [], balls: []
+    x: 0, z: 0, time: 0, wave: 1, health: LIVES,
+    tamed: 0, goats: [], balls: []
   };
   const events = [];
 
@@ -39,22 +37,9 @@ export function createRound(random = Math.random) {
     totalSpawns += 1;
   }
 
-  function reload() {
-    if (!state.health || state.reload) return false;
-    state.reload = RELOAD_TIME;
-    events.push({ type: "reload" });
-    return true;
-  }
-
   function shoot(origin, direction) {
-    if (!state.health || state.reload || cooldown > 0) return false;
-    if (!state.ammo) {
-      events.push({ type: "empty" });
-      cooldown = .22;
-      return false;
-    }
-    state.ammo -= 1;
-    cooldown = .23;
+    if (!state.health || cooldown > 0) return false;
+    cooldown = .18;
     const speed = 33;
     state.balls.push({
       id: nextId++, x: origin.x, y: origin.y, z: origin.z, age: 0,
@@ -173,13 +158,6 @@ export function createRound(random = Math.random) {
     state.z -= (3.85 + Math.min((wave - 1) * .22, 1.7)) * dt;
     cooldown = Math.max(0, cooldown - dt);
     grace = Math.max(0, grace - dt);
-    if (state.reload > 0) {
-      state.reload = Math.max(0, state.reload - dt);
-      if (state.reload === 0) {
-        state.ammo = MAGAZINE;
-        events.push({ type: "loaded" });
-      }
-    }
     if (state.time >= nextSpawn) {
       spawn();
       const cadence = Math.max(.96, 3.04 - (wave - 1) * .30);
@@ -190,5 +168,5 @@ export function createRound(random = Math.random) {
     state.goats = state.goats.filter(goat => goat.z < state.z + 13 && Math.abs(goat.x) < 13);
   }
 
-  return { state, shoot, reload, advance, takeEvents: () => events.splice(0) };
+  return { state, shoot, advance, takeEvents: () => events.splice(0) };
 }

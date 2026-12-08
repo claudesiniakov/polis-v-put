@@ -25,7 +25,7 @@ if [[ ! -d "$release" ]]; then
     stage=$(mktemp -d "$site_dir/releases/.staging.XXXXXXXX")
     trap 'rm -rf -- "$stage"' EXIT
     git --git-dir="$repository" archive "${revision}:dist" | tar -xf - -C "$stage"
-    for file in index.html style.css game.js farm.js round.js travel.png pine-ink.webp vendor/three.module.js vendor/three.core.js; do
+    for file in index.html style.css game.js farm.js round.js travel.png pine-ink.webp winter-lane.webp goat-cel.webp winter-house.webp; do
         test -s "$stage/$file"
     done
     node --check "$stage/game.js"

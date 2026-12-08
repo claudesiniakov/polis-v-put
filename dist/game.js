@@ -85,17 +85,13 @@ function makeAudio() {
     play(event) {
       if (context.state !== "running") return;
       const at = context.currentTime;
-      if (event.type === "reload") {
-        for (let i = 0; i < 6; i += 1) crunch(at + i * .173, .35 - i * .028, .14, i % 2 ? 1320 : 920);
-      } else if (event.type === "hit") {
+      if (event.type === "hit") {
         crunch(at, .32, .13, 930);
         bleat(at + .055, event.kind === "kid");
       } else if (event.type === "throw") {
         crunch(at, .22, .17, 520);
       } else if (event.type === "damage") {
         crunch(at, .45, .22, 380);
-      } else if (event.type === "loaded") {
-        crunch(at, .18, .16, 1050);
       }
     }
   };
@@ -116,13 +112,6 @@ function hud(state) {
   const hearts = [..."♥".repeat(state.health), ..."♡".repeat(rules.LIVES - state.health)].join(" ");
   setLabel(get("health"), hearts);
   get("health").setAttribute("aria-label", `Жизни: ${state.health} из ${rules.LIVES}`);
-  const snowballs = [..."●".repeat(state.ammo), ..."○".repeat(rules.MAGAZINE - state.ammo)].join(" ");
-  setLabel(get("ammo"), snowballs);
-  get("ammo").setAttribute("aria-label", `Снежки: ${state.ammo} из ${rules.MAGAZINE}`);
-  setLabel(get("ammo-title"), state.reload ? "Лепим…" : "Снежки");
-  get("reload-track").hidden = !state.reload;
-  get("reload-fill").style.transform = `scaleX(${1 - state.reload / rules.RELOAD_TIME})`;
-  get("reload").disabled = !!state.reload;
   get("cue").hidden = state.time >= cueUntil;
   get("tap-mark").hidden = state.time >= markUntil;
 }
@@ -141,10 +130,6 @@ function feedback(event) {
   if (event.type === "hit") {
     get("tap-mark").classList.add("hit");
     cue(event.health ? `Бе-е-е! Осталось попаданий: ${event.health}` : "Бе-е-е! Приручён");
-  } else if (event.type === "reload") {
-    cue("Лепим снежки…", rules.RELOAD_TIME);
-  } else if (event.type === "empty") {
-    cue("Снежки закончились · слепи новые");
   } else if (event.type === "wave") {
     cue(`Волна ${event.wave} · козлы идут чаще`, 1.8);
   } else if (event.type === "damage") {
@@ -205,8 +190,8 @@ function pause() {
   audio?.active(false);
   setLabel(get("menu-title"), "Пауза");
   setLabel(get("menu-copy"), mobile
-    ? "Нажимай прямо на козлов. Кнопка внизу пополняет запас снежков."
-    : "Кликни в любую точку, чтобы бросить туда снежок. R — лепить новые.");
+    ? "Нажимай прямо на козлов. Снежки не заканчиваются."
+    : "Кликни в любую точку, чтобы бросить туда снежок.");
   get("results").hidden = true;
   get("resume").hidden = false;
   setLabel(get("restart"), "Начать заново");
@@ -251,7 +236,7 @@ get("start").addEventListener("click", async () => {
     audio?.active(!muted);
     const [farm, roundRules] = await modules;
     rules = roundRules;
-    scene = farm.createFarm(world, mobile);
+    scene = await farm.createFarm(world, mobile);
     get("intro").hidden = true;
     get("hud").hidden = false;
     startRound();
@@ -259,14 +244,13 @@ get("start").addEventListener("click", async () => {
     console.error(error);
     get("intro").hidden = false;
     get("hud").hidden = true;
-    setLabel(status, "Не удалось запустить 3D. Проверьте поддержку WebGL в браузере.");
+    setLabel(status, "Рисунки не загрузились. Обнови страницу и попробуй снова.");
     start.disabled = false;
   }
 });
 get("pause").addEventListener("click", pause);
 get("resume").addEventListener("click", resume);
 get("restart").addEventListener("click", startRound);
-get("reload").addEventListener("click", () => { if (active) round.reload(); });
 menu.addEventListener("cancel", event => {
   event.preventDefault();
   if (round.state.health) resume();
@@ -293,8 +277,6 @@ document.addEventListener("keydown", event => {
   } else if (event.code === "Space" && !event.target.closest?.("button")) {
     event.preventDefault();
     if (!event.repeat) shoot();
-  } else if (event.code === "KeyR" && !event.repeat) {
-    round.reload();
   }
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
