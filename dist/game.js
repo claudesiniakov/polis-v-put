@@ -4,8 +4,6 @@ const get = id => document.getElementById(id);
 const world = get("world");
 const menu = get("menu");
 const mobile = matchMedia("(pointer: coarse)").matches;
-const keys = new Set();
-const controlKeys = new Set(["KeyA", "KeyD", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
 const modules = Promise.all([import("./farm.js"), import("./round.js")]);
 modules.catch(() => {});
 let rules;
@@ -14,13 +12,11 @@ let round;
 let audio;
 let muted = false;
 let active = false;
-let lockHeld = false;
-let drag = null;
-let strafe = 0;
+let press = null;
 let lastFrame = 0;
 let frameId = 0;
 let cueUntil = 0;
-let hitUntil = 0;
+let markUntil = 0;
 let best = 0;
 const storageKey = "goat-snow-best";
 try { best = Math.max(0, Number(localStorage.getItem(storageKey)) || 0); } catch { /* local storage can be disabled */ }
@@ -126,10 +122,9 @@ function hud(state) {
   setLabel(get("ammo-title"), state.reload ? "Лепим…" : "Снежки");
   get("reload-track").hidden = !state.reload;
   get("reload-fill").style.transform = `scaleX(${1 - state.reload / rules.RELOAD_TIME})`;
-  get("reload-touch").disabled = !!state.reload;
-  get("throw-touch").disabled = !!state.reload;
+  get("reload").disabled = !!state.reload;
   get("cue").hidden = state.time >= cueUntil;
-  document.querySelector(".reticle").classList.toggle("hit", state.time < hitUntil);
+  get("tap-mark").hidden = state.time >= markUntil;
 }
 
 function cue(text, duration = 1.1) {
@@ -144,12 +139,12 @@ function feedback(event) {
   if (event.type === "throw") scene.throwPose();
   if (event.type === "hit" || event.type === "snow") scene.puff(event);
   if (event.type === "hit") {
-    hitUntil = round.state.time + .23;
+    get("tap-mark").classList.add("hit");
     cue(event.health ? `Бе-е-е! Осталось попаданий: ${event.health}` : "Бе-е-е! Приручён");
   } else if (event.type === "reload") {
     cue("Лепим снежки…", rules.RELOAD_TIME);
   } else if (event.type === "empty") {
-    cue(mobile ? "Лепи снежки" : "Снежки закончились · R — лепить");
+    cue("Снежки закончились · слепи новые");
   } else if (event.type === "wave") {
     cue(`Волна ${event.wave} · козлы идут чаще`, 1.8);
   } else if (event.type === "damage") {
@@ -165,11 +160,7 @@ function frame(now) {
   if (!active) return;
   const dt = lastFrame ? Math.min((now - lastFrame) / 1000, .085) : 0;
   lastFrame = now;
-  const side = Number(keys.has("KeyD")) - Number(keys.has("KeyA")) + strafe;
-  const turn = Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"));
-  const tilt = Number(keys.has("ArrowDown")) - Number(keys.has("ArrowUp"));
-  scene.look(turn * dt * 1.45, tilt * dt * 1.25);
-  round.advance(dt, side);
+  round.advance(dt);
   for (const event of round.takeEvents()) feedback(event);
   scene.update(round.state, dt);
   hud(round.state);
@@ -181,16 +172,16 @@ function frame(now) {
   frameId = requestAnimationFrame(frame);
 }
 
-function shoot() {
+function shoot(x, y) {
   if (!active) return;
-  const { origin, direction } = scene.aim();
-  round.shoot(origin, direction);
-}
-
-function requestLock() {
-  if (!mobile && scene.canvas.requestPointerLock) {
-    scene.canvas.requestPointerLock()?.catch(() => {});
-  }
+  const { origin, direction } = scene.aim(x, y);
+  if (!round.shoot(origin, direction)) return;
+  const marker = get("tap-mark");
+  marker.style.left = x === undefined ? "50%" : `${x}px`;
+  marker.style.top = y === undefined ? "50%" : `${y}px`;
+  marker.classList.remove("hit");
+  marker.hidden = false;
+  markUntil = round.state.time + .54;
 }
 
 function resume() {
@@ -199,17 +190,13 @@ function resume() {
   active = true;
   lastFrame = 0;
   audio?.active(!muted);
-  requestLock();
   frameId = requestAnimationFrame(frame);
 }
 
 function stop() {
   active = false;
   cancelAnimationFrame(frameId);
-  keys.clear();
-  strafe = 0;
-  drag = null;
-  if (document.pointerLockElement === scene.canvas) document.exitPointerLock();
+  press = null;
 }
 
 function pause() {
@@ -218,8 +205,8 @@ function pause() {
   audio?.active(false);
   setLabel(get("menu-title"), "Пауза");
   setLabel(get("menu-copy"), mobile
-    ? "Проводи пальцем по экрану, чтобы прицелиться. Кнопки внизу — шаг вбок, бросок и лепка."
-    : "Мышь или стрелки — обзор. A и D — шаг вбок. Клик или пробел — бросок. R — лепить новые снежки.");
+    ? "Нажимай прямо на козлов. Кнопка внизу пополняет запас снежков."
+    : "Кликни в любую точку, чтобы бросить туда снежок. R — лепить новые.");
   get("results").hidden = true;
   get("resume").hidden = false;
   setLabel(get("restart"), "Начать заново");
@@ -247,7 +234,7 @@ function finish() {
 function startRound() {
   round = rules.createRound();
   cueUntil = 0;
-  hitUntil = 0;
+  markUntil = 0;
   scene.reset(round.state);
   hud(round.state);
   scene.draw();
@@ -279,8 +266,7 @@ get("start").addEventListener("click", async () => {
 get("pause").addEventListener("click", pause);
 get("resume").addEventListener("click", resume);
 get("restart").addEventListener("click", startRound);
-get("throw-touch").addEventListener("click", shoot);
-get("reload-touch").addEventListener("click", () => { if (active) round.reload(); });
+get("reload").addEventListener("click", () => { if (active) round.reload(); });
 menu.addEventListener("cancel", event => {
   event.preventDefault();
   if (round.state.health) resume();
@@ -301,10 +287,7 @@ get("menu-sound").addEventListener("click", changeSound);
 
 document.addEventListener("keydown", event => {
   if (!active || event.altKey || event.ctrlKey || event.metaKey) return;
-  if (controlKeys.has(event.code)) {
-    event.preventDefault();
-    keys.add(event.code);
-  } else if (event.code === "Escape") {
+  if (event.code === "Escape") {
     event.preventDefault();
     pause();
   } else if (event.code === "Space" && !event.target.closest?.("button")) {
@@ -314,20 +297,8 @@ document.addEventListener("keydown", event => {
     round.reload();
   }
 });
-document.addEventListener("keyup", event => keys.delete(event.code));
-document.addEventListener("pointerlockchange", () => {
-  const locked = Boolean(scene && document.pointerLockElement === scene.canvas);
-  if (lockHeld && !locked && active) pause();
-  lockHeld = locked;
-});
-document.addEventListener("mousemove", event => {
-  if (active && lockHeld) scene.look(event.movementX * .00225, event.movementY * .00225);
-});
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
-window.addEventListener("blur", () => {
-  keys.clear();
-  strafe = 0;
-});
+window.addEventListener("blur", () => { press = null; });
 window.addEventListener("resize", () => {
   if (!scene) return;
   scene.resize();
@@ -335,39 +306,19 @@ window.addEventListener("resize", () => {
 });
 
 world.addEventListener("pointerdown", event => {
-  if (!active || event.button !== 0 || drag) return;
-  if (lockHeld) {
-    shoot();
-    return;
-  }
+  if (!active || event.button !== 0 || press) return;
   world.setPointerCapture(event.pointerId);
-  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, movement: 0 };
+  press = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
 });
 world.addEventListener("pointermove", event => {
-  if (!active || lockHeld || drag?.id !== event.pointerId) return;
-  const dx = event.clientX - drag.x;
-  const dy = event.clientY - drag.y;
-  const sensitivity = event.pointerType === "touch" ? .0044 : .0028;
-  drag.movement += Math.abs(dx) + Math.abs(dy);
-  if (drag.movement > 6) scene.look(dx * sensitivity, dy * sensitivity);
-  drag.x = event.clientX;
-  drag.y = event.clientY;
+  if (press?.id !== event.pointerId) return;
+  if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 12) press.moved = true;
 });
 world.addEventListener("pointerup", event => {
-  if (!active || drag?.id !== event.pointerId) return;
-  if (event.pointerType !== "touch" && drag.movement <= 6) shoot();
-  drag = null;
+  if (press?.id !== event.pointerId) return;
+  if (!press.moved && Math.hypot(event.clientX - press.x, event.clientY - press.y) <= 12) {
+    shoot(event.clientX, event.clientY);
+  }
+  press = null;
 });
-world.addEventListener("lostpointercapture", event => { if (drag?.id === event.pointerId) drag = null; });
-
-for (const [id, direction] of [["left", -1], ["right", 1]]) {
-  const button = get(id);
-  button.addEventListener("pointerdown", event => {
-    if (!active) return;
-    button.setPointerCapture(event.pointerId);
-    strafe = direction;
-  });
-  button.addEventListener("lostpointercapture", () => {
-    if (strafe === direction) strafe = 0;
-  });
-}
+world.addEventListener("lostpointercapture", event => { if (press?.id === event.pointerId) press = null; });

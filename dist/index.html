@@ -17,7 +17,7 @@
       <div class="title-card">
         <p class="eyebrow">Зимняя игра от первого лица</p>
         <h1 id="title">Приручи<br>козла<span>!</span></h1>
-        <p class="intro-copy">Ты идёшь вперёд, а козлы и козлята выходят поиграть. Бросай снежки и продержись как можно дольше.</p>
+        <p class="intro-copy">Нажимай прямо на козлов, чтобы бросить снежок. Лепи новые на ходу и продержись как можно дольше.</p>
         <button id="start" class="primary" type="button">Начать игру</button>
         <p id="load-status" role="status"></p>
         <div class="intro-info">
@@ -40,7 +40,7 @@
           <button id="pause" class="hud-button pause" type="button" aria-label="Пауза">Ⅱ</button>
         </div>
       </header>
-      <div class="reticle" aria-hidden="true"></div>
+      <div id="tap-mark" class="tap-mark" aria-hidden="true" hidden></div>
       <p id="cue" class="cue" role="status" hidden></p>
       <footer class="hud-bottom">
         <div class="panel ammo-panel">
@@ -48,17 +48,7 @@
           <strong id="ammo" aria-label="4 снежка из 4">● ● ● ●</strong>
           <div class="reload-track" id="reload-track" hidden><div id="reload-fill"></div></div>
         </div>
-        <p class="hint desktop-only"><kbd>A</kbd><kbd>D</kbd> шаг вбок <span>·</span> клик / <kbd>Пробел</kbd> бросок <span>·</span> <kbd>R</kbd> лепить</p>
-        <div id="touch-controls" class="mobile-only">
-          <div class="steps">
-            <button type="button" id="left" class="hud-button" aria-label="Шаг влево">‹</button>
-            <button type="button" id="right" class="hud-button" aria-label="Шаг вправо">›</button>
-          </div>
-          <div class="touch-actions">
-            <button type="button" id="reload-touch" class="hud-button">Лепить</button>
-            <button type="button" id="throw-touch" class="primary">Бросить</button>
-          </div>
-        </div>
+        <button type="button" id="reload" class="primary reload-button">Лепить снежки <kbd class="desktop-only">R</kbd></button>
       </footer>
     </div>
 

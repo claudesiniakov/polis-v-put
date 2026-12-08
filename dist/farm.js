@@ -11,14 +11,24 @@ const geometry = {
   fir: new T.ConeGeometry(1, 1, 9),
   cylinder: new T.CylinderGeometry(1, 1, 1, 9)
 };
-const matte = color => new T.MeshStandardMaterial({ color, roughness: .88 });
+const brush = canvasMap(96, 96, (g, w, h) => {
+  const random = randomFrom(539);
+  g.fillStyle = "#fff9ec";
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1450; i += 1) {
+    g.fillStyle = random() < .72 ? "#9895a52b" : "#ffffff61";
+    g.fillRect(random() * w, random() * h, 1 + random() * 5, 1 + random() * 1.1);
+  }
+});
+const matte = color => new T.MeshLambertMaterial({ color, map: brush });
 const paint = color => new T.MeshBasicMaterial({ color });
 const color = {
-  white: matte(0xeaf5f1), snow: matte(0xe1eeee), ridge: matte(0xd0e5e9),
-  pine: matte(0x326e60), pineDark: matte(0x25564e), pineLight: matte(0x467c65),
-  wood: matte(0x6a483d), bark: matte(0x79564a), fence: matte(0xa48663),
-  barn: matte(0xaa5e49), barnShadow: matte(0x864939), trim: matte(0xf1d1ac),
-  roof: matte(0x3e5653), window: matte(0x456269), lamps: paint(0xffdf8c),
+  white: matte(0xfbf0de), snow: matte(0xe7e6ea), ridge: matte(0xc5c6e1),
+  pine: matte(0x417068), pineDark: matte(0x2d4d56), pineLight: matte(0x657c74),
+  wood: matte(0x6b4344), bark: matte(0x795550), fence: matte(0x9a7263),
+  barn: matte(0xb46159), barnShadow: matte(0x7d474d), trim: matte(0xeecda7),
+  roof: matte(0x3d4c61), window: paint(0xf4bc75), lamps: paint(0xffdc92),
+  ribbon: matte(0xac5158), ribbonLight: matte(0xca7371), berries: paint(0xd46f70),
   silo: matte(0xa0b2aa), hay: matte(0xbb9a63), seed: matte(0x8e704c),
   hoof: matte(0x3a3430), eye: paint(0x211c1a), highlight: paint(0xfff9ec),
   pink: matte(0xd4937f), horn: matte(0xa9906d)
@@ -61,22 +71,22 @@ function pathMaterial() {
   const map = canvasMap(256, 512, (g, w, h) => {
     const random = randomFrom(971);
     const across = g.createLinearGradient(0, 0, w, 0);
-    across.addColorStop(0, "#e1eeee");
-    across.addColorStop(.13, "#c8dcd9");
-    across.addColorStop(.38, "#c6cfc0");
-    across.addColorStop(.50, "#d5d9c9");
-    across.addColorStop(.72, "#becac0");
-    across.addColorStop(.89, "#ccded9");
-    across.addColorStop(1, "#e1eeee");
+    across.addColorStop(0, "#e7e6ea");
+    across.addColorStop(.13, "#ccd0e0");
+    across.addColorStop(.38, "#e1d3cb");
+    across.addColorStop(.50, "#efe1d9");
+    across.addColorStop(.72, "#d7cbd4");
+    across.addColorStop(.89, "#d7dbe7");
+    across.addColorStop(1, "#e7e6ea");
     g.fillStyle = across;
     g.fillRect(0, 0, w, h);
     for (let i = 0; i < 3200; i += 1) {
-      g.fillStyle = random() < .5 ? "#55717921" : "#f7fffd67";
+      g.fillStyle = random() < .5 ? "#786f941c" : "#fff3e454";
       g.fillRect(13 + random() * (w - 26), random() * h, 1 + random() * 3, 1 + random() * 5);
     }
     for (let i = 0; i < 36; i += 1) {
       const row = Math.floor(i / 2);
-      g.fillStyle = "#78989440";
+      g.fillStyle = "#8b839a50";
       g.beginPath();
       g.ellipse(108 + (i % 2) * 28 + random() * 7, row * 28 + (i % 2) * 9, 3.2, 6, .13, 0, Math.PI * 2);
       g.fill();
@@ -84,7 +94,7 @@ function pathMaterial() {
   });
   map.wrapT = T.RepeatWrapping;
   map.repeat.y = 4;
-  return new T.MeshStandardMaterial({ map, roughness: .98 });
+  return new T.MeshLambertMaterial({ map });
 }
 
 function makeShadow() {
@@ -99,7 +109,7 @@ function makeShadow() {
   return new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
 }
 
-function chunkContent(index, path, shadowMaterial) {
+function chunkContent(index, path, shadowMaterial, inkTree) {
   const root = new T.Group();
   root.position.z = -index * CHUNK;
   const road = scaled(root, geometry.plane, path, 0, .009, -CHUNK * .5, 8.6, CHUNK, 1);
@@ -156,6 +166,32 @@ function chunkContent(index, path, shadowMaterial) {
     }
   }
 
+  function garland(x, y, z, width) {
+    for (let i = 0; i < 10; i += 1) {
+      const t = i / 9;
+      const along = z + (t - .5) * width;
+      const height = y - Math.sin(t * Math.PI) * .32;
+      batch(geometry.sphere, color.pineDark, x, height, along, .13, .11, width / 13);
+      if (i % 2 === 0) batch(geometry.sphere, i % 4 === 0 ? color.lamps : color.berries, x, height - .10, along, .075, .085, .074);
+    }
+  }
+
+  function decoratedFir(x, z, tall) {
+    tree(x, z, tall, 2);
+    for (let i = 0; i < 21; i += 1) {
+      const angle = i * 2.4;
+      const fraction = .27 + i / 30;
+      const radius = tall * (.262 - fraction * .17);
+      const lamp = i % 4 === 0 ? color.berries : color.lamps;
+      batch(geometry.sphere, lamp, x + Math.sin(angle) * radius, tall * fraction, z + Math.cos(angle) * radius, .073, .082, .073);
+    }
+    batch(geometry.sphere, color.lamps, x, tall + .26, z, .13, .21, .13);
+    for (const [dx, dz, w] of [[-.7, .85, .42], [.2, 1.35, .59], [1.01, .59, .50]]) {
+      box(color.ribbon, x + dx, w * .41, z + dz, w, w * .81, w, dx);
+      box(color.trim, x + dx, w * .826, z + dz, w * .21, .035, w, dx);
+    }
+  }
+
   function barn(side, z) {
     const x = side * 12.5;
     const wall = side * 8.68;
@@ -177,6 +213,7 @@ function chunkContent(index, path, shadowMaterial) {
       box(color.trim, wall - side * .265, 2.63, z + offset, .08, .99, .075);
     }
     box(color.lamps, wall - side * .25, 3.18, z, .13, .32, .25);
+    garland(wall - side * .24, 4.12, z, 7.7);
     for (const offset of [-4.9, 4.9]) {
       batch(geometry.fir, color.barn, x, 4.96, z + offset, 3.7, 2.05, .26, 0);
     }
@@ -186,15 +223,17 @@ function chunkContent(index, path, shadowMaterial) {
     batch(geometry.wool, color.white, silo, 6.62, z - 4.7, 1.86, 1.25, 1.86);
   }
 
+  const farm = index === 0 || random() < .46;
+  const barnSide = index === 0 || random() > .47 ? 1 : -1;
+  const barnZ = index === 0 ? -17 : -13 - random() * 15;
   for (const side of [-1, 1]) {
-    const farm = index % 4 === 0 || index % 4 === 1;
     if (farm) {
       fence(side, -2 - random() * 1.4, -35);
-      if (side > 0) barn(side, index % 4 === 0 ? -17 : -28);
+      if (side === barnSide) barn(side, barnZ);
       for (let i = 0; i < 4; i += 1) {
         const z = -4 - i * 7.9;
         const x = side * (8.5 + random() * 2.2);
-        if (side > 0 && z < -8 && z > -26) continue;
+        if (side === barnSide && Math.abs(z - barnZ) < 6.5) continue;
         batch(geometry.cylinder, color.hay, x, .59, z, .71, 1.06, .71, 0, Math.PI / 2);
         batch(geometry.cylinder, color.seed, x + side * .07, .59, z, .59, 1.0, .59, 0, Math.PI / 2);
         snow(x, z, 1.1, .17, 1.0);
@@ -203,8 +242,18 @@ function chunkContent(index, path, shadowMaterial) {
     for (let i = 0; i < (farm ? 11 : 17); i += 1) {
       const x = side * ((farm ? 12 : 7.7) + random() * 29);
       const z = -1 - random() * 35;
-      if (farm && side > 0 && Math.abs(x) < 17 && z < -8 && z > -28) continue;
+      if (farm && side === barnSide && Math.abs(x) < 19 && Math.abs(z - barnZ) < 7.0) continue;
       tree(x, z, 3.5 + random() * 6.5, i % 3);
+    }
+    for (let i = 0; i < (farm ? 4 : 9); i += 1) {
+      const x = side * ((farm ? 11 : 6.6) + random() * 13);
+      const z = -4 - random() * 30;
+      if (farm && side === barnSide && Math.abs(x) < 18 && Math.abs(z - barnZ) < 7) continue;
+      const tall = 4.8 + random() * 4.6;
+      batch(geometry.plane, inkTree, x, tall * .48, z, tall * (.51 + random() * .16), tall, 1, (random() - .5) * .45);
+    }
+    if ((index === 0 && side < 0) || (index > 0 && side !== barnSide && random() < .61)) {
+      decoratedFir(side * 7.9, index === 0 ? -11.5 : -9 - random() * 21, 4.15 + random() * .9);
     }
     for (let i = 0; i < 10; i += 1) {
       const z = -2 - i * 3.6 + random() * 2.3;
@@ -232,6 +281,13 @@ const smile = new T.TubeGeometry(new T.CatmullRomCurve3([
   new T.Vector3(-.12, 0, 0), new T.Vector3(-.06, -.036, .026),
   new T.Vector3(.06, -.036, .026), new T.Vector3(.12, 0, 0)
 ]), 8, .013, 5);
+const ink = new T.MeshBasicMaterial({ color: 0x5c4d59, side: T.BackSide });
+
+function inkEdge(part, weight = 1.035) {
+  const edge = new T.Mesh(part.geometry, ink);
+  edge.scale.setScalar(weight);
+  part.add(edge);
+}
 
 function goatMesh(scene, goat, shadowMaterial) {
   const body = new T.Group();
@@ -242,9 +298,13 @@ function goatMesh(scene, goat, shadowMaterial) {
   body.scale.setScalar(size);
   const shadow = scaled(body, geometry.plane, shadowMaterial, 0, .025, 0, 1.9, 2.32, 1);
   shadow.rotation.x = -Math.PI / 2;
-  scaled(body, geometry.wool, coat, 0, .92, -.03, .37, .415, .68);
+  inkEdge(scaled(body, geometry.wool, coat, 0, .92, -.03, .37, .415, .68));
   scaled(body, geometry.wool, patches, .055, .99, -.31, .346, .355, .395);
   scaled(body, geometry.wool, coat, 0, 1.055, .37, .272, .390, .27).rotation.x = .27;
+  const scarf = goat.skin % 2 ? color.ribbonLight : color.ribbon;
+  scaled(body, geometry.sphere, scarf, 0, 1.135, .406, .284, .108, .288).rotation.x = .19;
+  scaled(body, geometry.box, scarf, .21, .941, .51, .109, .31, .065).rotation.z = .27;
+  scaled(body, geometry.box, color.trim, .242, .82, .51, .114, .048, .073).rotation.z = .27;
   const tail = scaled(body, geometry.sphere, muzzle, 0, 1.195, -.65, .072, .099, .17);
   tail.rotation.x = .50;
   const feet = [];
@@ -260,7 +320,7 @@ function goatMesh(scene, goat, shadowMaterial) {
   }
   body.add(head);
   head.position.set(0, 1.275, .49);
-  scaled(head, geometry.wool, coat, 0, .095, .03, .265, .281, .298);
+  inkEdge(scaled(head, geometry.wool, coat, 0, .095, .03, .265, .281, .298), 1.045);
   scaled(head, geometry.sphere, muzzle, 0, -.058, .255, .225, .153, .169);
   scaled(head, geometry.sphere, color.pink, 0, -.015, .408, .089, .043, .029);
   scaled(head, smile, color.hoof, 0, -.111, .393, 1, 1, 1);
@@ -303,9 +363,9 @@ function addSky(scene) {
     side: T.BackSide,
     depthWrite: false,
     uniforms: {
-      horizon: { value: new T.Color(0xb7dbe0) },
-      zenith: { value: new T.Color(0x71a4c6) },
-      glow: { value: new T.Color(0xffe6af) }
+      horizon: { value: new T.Color(0xc9ccd9) },
+      zenith: { value: new T.Color(0x6d84a7) },
+      glow: { value: new T.Color(0xf4cc9d) }
     },
     vertexShader: `
       varying vec3 skyDirection;
@@ -322,9 +382,10 @@ function addSky(scene) {
       void main() {
         vec3 direction = normalize(skyDirection);
         float rise = smoothstep(0., .65, direction.y);
-        float sunlight = max(0., dot(direction, normalize(vec3(-.57, .41, -.76))));
+        float sunlight = max(0., dot(direction, normalize(vec3(-.43, .215, -.88))));
         vec3 color = mix(horizon, zenith, rise);
-        color = mix(color, glow, pow(sunlight, 14.) * .38 + smoothstep(.9982, .9994, sunlight) * .53);
+        float strokes = sin(direction.x * 17. + direction.z * 12. + direction.y * 24.) * sin(direction.y * 59. - direction.x * 7.);
+        color = mix(color, glow, clamp(pow(sunlight, 14.) * .62 + smoothstep(.9978, .9994, sunlight) * .52 + strokes * .026, 0., 1.));
         gl_FragColor = vec4(color, 1.);
         #include <colorspace_fragment>
       }
@@ -346,10 +407,10 @@ export function createFarm(container, mobile) {
   renderer.domElement.setAttribute("aria-label", "Поле игры");
   container.replaceChildren(renderer.domElement);
   const scene = new T.Scene();
-  scene.background = new T.Color(0xb7dbe0);
-  scene.fog = new T.FogExp2(0xb7dbe0, .0175);
-  const light = new T.HemisphereLight(0xfff6df, 0x7dacc3, 2.18);
-  const sun = new T.DirectionalLight(0xffdda1, 2.35);
+  scene.background = new T.Color(0xc9ccd9);
+  scene.fog = new T.FogExp2(0xc9ccd9, .0175);
+  const light = new T.HemisphereLight(0xffeddb, 0x8795bf, 1.89);
+  const sun = new T.DirectionalLight(0xffdda1, 1.55);
   sun.position.set(-16, 24, -31);
   scene.add(light, sun);
   const camera = new T.PerspectiveCamera(64, 1, .05, 165);
@@ -368,6 +429,14 @@ export function createFarm(container, mobile) {
   floor.rotation.x = -Math.PI / 2;
   const path = pathMaterial();
   const shadowMaterial = makeShadow();
+  const inkTree = new T.MeshBasicMaterial({ side: T.DoubleSide, alphaTest: .28, transparent: true, opacity: 0 });
+  new T.TextureLoader().load("./pine-ink.webp", map => {
+    map.colorSpace = T.SRGBColorSpace;
+    inkTree.map = map;
+    inkTree.opacity = 1;
+    inkTree.transparent = false;
+    inkTree.needsUpdate = true;
+  }, undefined, () => {});
   const chunks = new Map();
   const visualGoats = new Map();
   const visualBalls = new Map();
@@ -392,14 +461,13 @@ export function createFarm(container, mobile) {
 
   const hand = new T.Group();
   camera.add(hand);
+  hand.scale.setScalar(.76);
   const sleeve = matte(0x2e6354);
   const mitten = matte(0xac533f);
   scaled(hand, geometry.sphere, sleeve, .079, -.085, .06, .114, .148, .28).rotation.y = -.31;
   scaled(hand, geometry.wool, mitten, .022, .025, -.08, .085, .081, .135);
   const held = scaled(hand, geometry.wool, whiteBall, -.042, .12, -.18, .092, .086, .091);
   let throwEffect = 0;
-  let yaw = 0;
-  let pitch = -.055;
 
   function resize() {
     const width = Math.max(1, container.clientWidth);
@@ -408,11 +476,6 @@ export function createFarm(container, mobile) {
     camera.fov = mobile && camera.aspect < 1 ? 76 : 64;
     camera.updateProjectionMatrix();
     renderer.setSize(width, height, false);
-  }
-
-  function look(dx, dy) {
-    yaw = T.MathUtils.clamp(yaw - dx, -1.23, 1.23);
-    pitch = T.MathUtils.clamp(pitch - dy, -.64, .48);
   }
 
   function loadChunks(z) {
@@ -425,7 +488,7 @@ export function createFarm(container, mobile) {
     }
     for (let current = index - 1; current <= index + 3; current += 1) {
       if (chunks.has(current)) continue;
-      const chunk = chunkContent(current, path, shadowMaterial);
+      const chunk = chunkContent(current, path, shadowMaterial, inkTree);
       chunks.set(current, chunk);
       scene.add(chunk);
     }
@@ -506,10 +569,10 @@ export function createFarm(container, mobile) {
     const bob = reduced ? 0 : Math.sin(state.time * 10) * .029;
     camera.position.set(state.x, eye + bob, state.z);
     sky.position.copy(camera.position);
-    camera.rotation.set(pitch, yaw, reduced ? 0 : Math.sin(state.time * 5) * .005);
+    camera.rotation.set(-.055, 0, 0);
     throwEffect = Math.max(0, throwEffect - dt * 5);
     const knead = state.reload ? Math.sin(state.time * 36) * .045 : 0;
-    hand.position.set(.252 - throwEffect * .14, -.234 + throwEffect * .16 + knead - bob * .62, -.51 - throwEffect * .38);
+    hand.position.set(.292 - throwEffect * .14, -.302 + throwEffect * .16 + knead - bob * .62, -.51 - throwEffect * .38);
     held.visible = (state.ammo > 0 && !state.reload) || (state.reload > 0 && state.reload < .37);
     held.scale.setScalar(state.reload ? .073 : .094);
     showGoats(state);
@@ -540,24 +603,25 @@ export function createFarm(container, mobile) {
   }
 
   function reset(state) {
-    yaw = 0;
-    pitch = -.055;
     effects.forEach(effect => scene.remove(effect.mesh));
     effects.length = 0;
     throwEffect = 0;
     update(state, 0);
   }
 
-  function aim() {
-    const direction = new T.Vector3();
-    camera.getWorldDirection(direction);
+  function aim(clientX, clientY) {
+    const bounds = renderer.domElement.getBoundingClientRect();
+    const x = clientX === undefined ? 0 : 2 * (clientX - bounds.left) / bounds.width - 1;
+    const y = clientY === undefined ? 0 : 1 - 2 * (clientY - bounds.top) / bounds.height;
+    camera.updateMatrixWorld();
+    const direction = new T.Vector3(x, y, .5).unproject(camera).sub(camera.position).normalize();
     const origin = camera.position.clone().addScaledVector(direction, .48);
     return { origin, direction };
   }
 
   resize();
   return {
-    canvas: renderer.domElement, resize, reset, look, update, aim, puff,
+    canvas: renderer.domElement, resize, reset, update, aim, puff,
     throwPose: () => { throwEffect = 1; },
     draw: () => renderer.render(scene, camera)
   };

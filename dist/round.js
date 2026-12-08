@@ -58,7 +58,7 @@ export function createRound(random = Math.random) {
     const speed = 33;
     state.balls.push({
       id: nextId++, x: origin.x, y: origin.y, z: origin.z, age: 0,
-      vx: direction.x * speed, vy: direction.y * speed + .25, vz: direction.z * speed
+      vx: direction.x * speed, vy: direction.y * speed, vz: direction.z * speed
     });
     events.push({ type: "throw" });
     return true;
@@ -121,7 +121,6 @@ export function createRound(random = Math.random) {
       const py = ball.y;
       const pz = ball.z;
       ball.age += dt;
-      ball.vy -= 4.6 * dt;
       ball.x += ball.vx * dt;
       ball.y += ball.vy * dt;
       ball.z += ball.vz * dt;
@@ -134,7 +133,7 @@ export function createRound(random = Math.random) {
       for (const goat of state.goats) {
         if (!goat.health || goat.state === "leave") continue;
         const height = hitHeight[goat.kind] + goatLift(goat);
-        const radius = goat.kind === "kid" ? .70 : .88;
+        const radius = goat.kind === "kid" ? .79 : .99;
         const distance = clamp(((goat.x - px) * dx + (height - py) * dy + (goat.z - pz) * dz) / Math.max(length, .00001), 0, 1);
         if (distance < firstPoint && Math.hypot(
           px + dx * distance - goat.x,
@@ -163,7 +162,7 @@ export function createRound(random = Math.random) {
     state.balls = state.balls.filter(ball => !ball.spent && ball.age < 1.7);
   }
 
-  function advance(dt, strafe = 0) {
+  function advance(dt) {
     if (!state.health || dt <= 0) return;
     state.time += dt;
     const wave = 1 + Math.floor(state.time / WAVE_TIME);
@@ -172,7 +171,6 @@ export function createRound(random = Math.random) {
       events.push({ type: "wave", wave });
     }
     state.z -= (3.85 + Math.min((wave - 1) * .22, 1.7)) * dt;
-    state.x = clamp(state.x + clamp(strafe, -1, 1) * dt * 4.85, -3.65, 3.65);
     cooldown = Math.max(0, cooldown - dt);
     grace = Math.max(0, grace - dt);
     if (state.reload > 0) {
